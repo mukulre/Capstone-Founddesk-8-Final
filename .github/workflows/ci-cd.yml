@@ -1,0 +1,51 @@
+name: FoundDesk CI/CD
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate application and Terraform
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run application tests
+        run: node --test tests/items.test.js
+
+      - name: Validate application JSON
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('site/health.json'))"
+          node -e "JSON.parse(require('fs').readFileSync('site/version.json'))"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.7.3'
+
+      - name: Terraform format check
+        run: terraform fmt -check -recursive
+        working-directory: infra
+
+      - name: Terraform initialization
+        run: terraform init -backend=false
+        working-directory: infra
+
+      - name: Terraform validation
+        run: terraform validate
+        working-directory: infra
