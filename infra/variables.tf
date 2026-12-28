@@ -52,6 +52,7 @@ variable "ssh_allowed_cidr" {
 variable "vm_identity_id" {
   description = "Existing user-assigned managed identity resource ID"
   type        = string
+  default = "/subscriptions/44d80e79-9051-4a78-b819-ed7e1db15997/resourcegroups/RG-Birlasoft24/providers/Microsoft.ManagedIdentity/userAssignedIdentities/founddesk-t08-vm-muk"
 }
 
 variable "vnet_address_space" {

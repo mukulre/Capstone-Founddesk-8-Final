@@ -12,7 +12,7 @@ admin_username = "labadmin"
 ssh_public_key   = "YOUR_APPROVED_SSH_PUBLIC_KEY"
 ssh_allowed_cidr = "YOUR_APPROVED_IP/32"
 
-vm_identity_id = "YOUR_EXISTING_MANAGED_IDENTITY_RESOURCE_ID"
+vm_identity_id = "/subscriptions/44d80e79-9051-4a78-b819-ed7e1db15997/resourcegroups/RG-Birlasoft24/providers/Microsoft.ManagedIdentity/userAssignedIdentities/founddesk-t08-vm-muk"
 
 vnet_address_space      = ["10.40.0.0/16"]
 subnet_address_prefixes = ["10.40.1.0/24"]

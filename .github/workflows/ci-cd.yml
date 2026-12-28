@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+
   push:
     branches:
       - main
@@ -23,29 +24,35 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
-      - name: Run application tests
-        run: node --test tests/items.test.js
+      - name: Check JavaScript syntax
+        run: |
+          node --check site/items.js
+          node --check site/app.js
+          node --check tests/items.test.js
 
-      - name: Validate application JSON
+      - name: Validate JSON
         run: |
           node -e "JSON.parse(require('fs').readFileSync('site/health.json'))"
           node -e "JSON.parse(require('fs').readFileSync('site/version.json'))"
 
+      - name: Run Node.js tests
+        run: node --test tests/items.test.js
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: '1.7.3'
+          terraform_version: "1.7.3"
 
-      - name: Terraform format check
+      - name: Terraform format
+        working-directory: infra
         run: terraform fmt -check -recursive
-        working-directory: infra
 
-      - name: Terraform initialization
+      - name: Terraform init
+        working-directory: infra
         run: terraform init -backend=false
-        working-directory: infra
 
-      - name: Terraform validation
-        run: terraform validate
+      - name: Terraform validate
         working-directory: infra
+        run: terraform validate
