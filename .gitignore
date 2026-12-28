@@ -1,0 +1,32 @@
+# Terraform working directory
+**/.terraform/
+
+# Terraform state
+*.tfstate
+*.tfstate.*
+
+# Terraform plans
+tfplan
+*.tfplan
+
+# Sensitive Terraform variables
+*.tfvars
+!*.tfvars.example
+
+# Credentials and private keys
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Node.js
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS and editor files
+.DS_Store
+.vscode/
