@@ -45,14 +45,59 @@ jobs:
         with:
           terraform_version: "1.7.3"
 
-      - name: Terraform format
+      - name: Terraform format check
         working-directory: infra
         run: terraform fmt -check -recursive
 
-      - name: Terraform init
+      - name: Terraform initialization
         working-directory: infra
         run: terraform init -backend=false
 
-      - name: Terraform validate
+      - name: Terraform validation
         working-directory: infra
         run: terraform validate
+
+  package:
+    name: Package FoundDesk application
+    runs-on: ubuntu-latest
+
+    needs:
+      - validate
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install packaging utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip
+
+      - name: Package application
+        run: bash scripts/package.sh
+
+      - name: Verify SHA-256 checksum
+        run: |
+          cd dist
+          sha256sum -c *.sha256
+
+      - name: Verify ZIP structure
+        run: |
+          unzip -l dist/*.zip
+          unzip -Z1 dist/*.zip | grep -Fx "index.html"
+          unzip -Z1 dist/*.zip | grep -Fx "version.json"
+
+      - name: Upload application artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: founddesk-package
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 30
