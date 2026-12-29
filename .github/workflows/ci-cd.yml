@@ -89,15 +89,35 @@ jobs:
         run: bash scripts/package.sh
 
       - name: Verify SHA-256 checksum
+        shell: bash
         run: |
+          set -euo pipefail
           cd dist
           sha256sum -c *.sha256
 
       - name: Verify ZIP structure
+        shell: bash
         run: |
-          unzip -l dist/*.zip
-          unzip -Z1 dist/*.zip | grep -Fx "index.html"
-          unzip -Z1 dist/*.zip | grep -Fx "version.json"
+          set -euo pipefail
+
+          ZIP_FILE="$(find dist -maxdepth 1 -name '*.zip' -print -quit)"
+
+          test -n "$ZIP_FILE"
+
+          unzip -t "$ZIP_FILE"
+
+          for file in \
+            index.html \
+            app.js \
+            items.js \
+            styles.css \
+            health.json \
+            version.json
+          do
+            unzip -Z1 "$ZIP_FILE" | grep -Fx "$file"
+          done
+
+          echo "ZIP structure verification passed."
 
       - name: Upload application artifact
         uses: actions/upload-artifact@v4
