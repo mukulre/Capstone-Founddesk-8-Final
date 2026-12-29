@@ -13,9 +13,13 @@ permissions:
   contents: read
 
 jobs:
+
   validate:
     name: Validate application and Terraform
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -32,12 +36,12 @@ jobs:
           node --check site/app.js
           node --check tests/items.test.js
 
-      - name: Validate JSON
+      - name: Validate JSON files
         run: |
           node -e "JSON.parse(require('fs').readFileSync('site/health.json'))"
           node -e "JSON.parse(require('fs').readFileSync('site/version.json'))"
 
-      - name: Run Node.js tests
+      - name: Run automated tests
         run: node --test tests/items.test.js
 
       - name: Setup Terraform
@@ -45,15 +49,15 @@ jobs:
         with:
           terraform_version: "1.7.3"
 
-      - name: Terraform format check
+      - name: Terraform formatting check
         working-directory: infra
         run: terraform fmt -check -recursive
 
-      - name: Terraform initialization
+      - name: Initialize Terraform without backend
         working-directory: infra
         run: terraform init -backend=false
 
-      - name: Terraform validation
+      - name: Validate Terraform configuration
         working-directory: infra
         run: terraform validate
 
@@ -64,6 +68,9 @@ jobs:
     needs:
       - validate
 
+    permissions:
+      contents: read
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -73,12 +80,12 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install packaging utilities
+      - name: Install ZIP utilities
         run: |
           sudo apt-get update
           sudo apt-get install -y zip unzip
 
-      - name: Package application
+      - name: Package FoundDesk application
         run: bash scripts/package.sh
 
       - name: Verify SHA-256 checksum
@@ -101,3 +108,55 @@ jobs:
             dist/*.sha256
           if-no-files-found: error
           retention-days: 30
+
+  verify-azure-oidc:
+    name: Verify Azure OIDC login
+    runs-on: ubuntu-latest
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    needs:
+      - validate
+      - package
+
+    environment: founddesk-production
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure subscription
+        shell: bash
+        run: |
+          az account show \
+            --query "{Name:name,SubscriptionId:id,TenantId:tenantId}" \
+            --output table
+
+      - name: Verify assigned resource group
+        shell: bash
+        run: |
+          az group show \
+            --name RG-Birlasoft24 \
+            --query "{Name:name,Location:location}" \
+            --output table
+
+      - name: Record authentication verification
+        shell: bash
+        run: |
+          echo "## FoundDesk Azure OIDC Verification" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Team: 8" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Resource group: RG-Birlasoft24" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Authentication: GitHub OIDC" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Workflow run: $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
