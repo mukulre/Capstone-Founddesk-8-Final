@@ -1,0 +1,25 @@
+groups:
+  - name: founddesk-alerts
+
+    rules:
+      - alert: FoundDeskDown
+        expr: probe_success{job="founddesk-http"} == 0
+        for: 1m
+
+        labels:
+          severity: critical
+
+        annotations:
+          summary: "FoundDesk application unavailable"
+          description: "HTTP health probe has failed for one minute."
+
+      - alert: FoundDeskScrapeMissing
+        expr: absent(probe_success{job="founddesk-http"})
+        for: 1m
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "FoundDesk probe data missing"
+          description: "Prometheus is not receiving FoundDesk probe data."
