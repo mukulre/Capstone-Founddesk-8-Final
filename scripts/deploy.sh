@@ -1,48 +1,35 @@
 #!/usr/bin/env bash
-# Runs on the VM. Deploys, or rolls back to, an exact retained artifact.
-# Usage: deploy.sh <storage-account> <container> <artifact.zip> <vm-identity-client-id>
 set -euo pipefail
-ACCOUNT="$1"; CONTAINER="$2"; ZIP="$3"; CLIENT_ID="$4"
-[[ "$ZIP" =~ ^founddesk-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-[0-9a-f]{12}\.zip$ ]] || { echo "Invalid artifact name"; exit 1; }
-
 export HOME=/root
-AZURE_CONFIG_DIR="$(mktemp -d)"
-export AZURE_CONFIG_DIR
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK" "$AZURE_CONFIG_DIR"' EXIT
-
+SA=$1; CLIENT_ID=$2; ZIP=$3
+BUILD=${ZIP#founddesk-*-}; BUILD=${BUILD%.zip}
+BASE=/opt/founddesk
 az login --identity --client-id "$CLIENT_ID" -o none
+cd /tmp
 for f in "$ZIP" "$ZIP.sha256"; do
-  az storage blob download --auth-mode login --account-name "$ACCOUNT" \
-    --container-name "$CONTAINER" --name "$f" --file "$WORK/$f" --no-progress -o none
+  az storage blob download --account-name "$SA" -c artifacts-t08 -n "$f" -f "$f" --auth-mode login -o none
 done
-(cd "$WORK" && sha256sum -c "$ZIP.sha256")
-
-RELEASES=/opt/founddesk/releases
-CURRENT=/opt/founddesk/current
-NEW="$RELEASES/${ZIP%.zip}"
-BUILD="${ZIP%.zip}"; BUILD="${BUILD#founddesk-*-}"
-
-if [ ! -d "$NEW" ]; then
-  rm -rf "$NEW.tmp"; mkdir -p "$NEW.tmp"
-  unzip -q "$WORK/$ZIP" -d "$NEW.tmp"
-  chmod -R a+rX "$NEW.tmp"
-  mv "$NEW.tmp" "$NEW"
-fi
-
-PREVIOUS=""
-if [ -L "$CURRENT" ]; then PREVIOUS="$(readlink "$CURRENT")"; fi
-activate() { ln -sfn "$1" "$CURRENT.new"; mv -T "$CURRENT.new" "$CURRENT"; }
-
-activate "$NEW"
-if founddesk-verify "$BUILD"; then
-  echo "$(date -u +%FT%TZ) $ZIP" >> /opt/founddesk/shared/deployments.log
-  echo "FOUNDDESK_DEPLOY_SUCCESS build=$BUILD at=$(date -u +%FT%TZ)"
+sha256sum -c "$ZIP.sha256"
+NEW=$BASE/releases/${ZIP%.zip}
+mkdir -p "$NEW"
+unzip -oq "$ZIP" -d "$NEW"
+chmod -R a+rX "$BASE"
+OLD=""
+if [ -L $BASE/current ]; then OLD=$(readlink -f $BASE/current); fi
+switch() { ln -sfn "$1" $BASE/next; mv -Tf $BASE/next $BASE/current; }
+check() {
+  systemctl is-active --quiet nginx || return 1
+  for p in / /health.json /app.js /items.js /styles.css; do
+    curl -fsS "http://127.0.0.1$p" >/dev/null || return 1
+  done
+  curl -fsS http://127.0.0.1/version.json | grep -qF "$1"
+}
+switch "$NEW"
+if check "$BUILD"; then
+  echo FOUNDDESK_SMOKE_SUCCESS
+  curl -s http://127.0.0.1/version.json
 else
-  echo "Smoke test FAILED"
-  if [ -n "$PREVIOUS" ]; then
-    activate "$PREVIOUS"
-    founddesk-verify && echo "RESTORED previous release $PREVIOUS"
-  fi
+  if [ -n "$OLD" ]; then switch "$OLD"; check version && echo ROLLED_BACK; fi
+  echo DEPLOY_FAILED
   exit 1
 fi

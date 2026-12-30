@@ -117,14 +117,12 @@ jobs:
         run: bash scripts/package.sh
 
       - name: Verify SHA-256 checksum
-        shell: bash
         run: |
           set -euo pipefail
           cd dist
           sha256sum -c *.sha256
 
       - name: Verify ZIP structure
-        shell: bash
         run: |
           set -euo pipefail
 
@@ -182,7 +180,17 @@ jobs:
       TF_VAR_ssh_allowed_cidr: ${{ vars.SSH_ALLOWED_CIDR }}
       ACCOUNT: ${{ vars.ARTIFACT_STORAGE_ACCOUNT }}
       CONTAINER: ${{ vars.ARTIFACT_CONTAINER }}
+      STATE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+      STATE_CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
     steps:
+      - name: Check required GitHub variables
+        run: |
+          missing=0
+          for v in ARM_CLIENT_ID ARM_TENANT_ID ARM_SUBSCRIPTION_ID TF_VAR_ssh_public_key TF_VAR_ssh_allowed_cidr ACCOUNT CONTAINER STATE_ACCOUNT STATE_CONTAINER; do
+            [ -n "${!v}" ] || { echo "::error::$v is empty. Check the GitHub variables."; missing=1; }
+          done
+          exit "$missing"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -210,8 +218,8 @@ jobs:
         working-directory: infra
         run: |
           terraform init -input=false \
-            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
-            -backend-config="container_name=${{ vars.TFSTATE_CONTAINER }}" \
+            -backend-config="storage_account_name=$STATE_ACCOUNT" \
+            -backend-config="container_name=$STATE_CONTAINER" \
             -backend-config="key=founddesk-t08.tfstate"
           terraform validate
           terraform plan -input=false -no-color -lock-timeout=5m -out=tfplan > /tmp/plan.log 2>&1 || { sed -n '/Error/,+12p' /tmp/plan.log; exit 1; }
@@ -234,16 +242,23 @@ jobs:
           cd release
           for f in founddesk-*.zip founddesk-*.zip.sha256; do
             exists=$(az storage blob exists --auth-mode login --account-name "$ACCOUNT" -c "$CONTAINER" -n "$f" --query exists -o tsv)
-            [ "$exists" = "true" ] || az storage blob upload --auth-mode login --account-name "$ACCOUNT" -c "$CONTAINER" -n "$f" -f "$f" --overwrite false -o none
+            if [ "$exists" = "true" ]; then
+              # Keep the retained copy, so the summary matches what is deployed
+              az storage blob download --auth-mode login --account-name "$ACCOUNT" -c "$CONTAINER" -n "$f" -f "$f" -o none
+            else
+              az storage blob upload --auth-mode login --account-name "$ACCOUNT" -c "$CONTAINER" -n "$f" -f "$f" --overwrite false -o none
+            fi
           done
+          sha256sum -c ./*.sha256
 
       - name: Wait for VM agent
         run: |
           for i in $(seq 1 40); do
-            s=$(az vm get-instance-view -g "$RESOURCE_GROUP" -n "$VM_NAME" --query 'instanceView.vmAgent.statuses[0].displayStatus' -o tsv)
+            s=$(az vm get-instance-view -g "$RESOURCE_GROUP" -n "$VM_NAME" --query 'instanceView.vmAgent.statuses[0].displayStatus' -o tsv) || s=""
             [ "$s" = "Ready" ] && exit 0
             sleep 15
           done
+          echo "::error::VM agent on $VM_NAME not ready. Check that VM_NAME matches the Terraform VM name."
           exit 1
 
       - name: Bootstrap VM
