@@ -1,30 +1,16 @@
 #!/usr/bin/env bash
+# Usage: verify.sh [expected-build]
 set -euo pipefail
-
-BASE_URL="${1:-http://127.0.0.1}"
-
-echo "Checking Nginx service..."
+BUILD="${1:-}"
+BASE="http://127.0.0.1"
 systemctl is-active --quiet nginx
-
-echo "Checking application..."
-curl --fail --silent --show-error "$BASE_URL/" > /dev/null
-
-echo "Checking health endpoint..."
-curl --fail --silent --show-error \
-    "$BASE_URL/health.json" > /dev/null
-
-echo "Checking version endpoint..."
-curl --fail --silent --show-error \
-    "$BASE_URL/version.json" > /dev/null
-
-echo "Checking core assets..."
-curl --fail --silent --show-error \
-    "$BASE_URL/app.js" > /dev/null
-
-curl --fail --silent --show-error \
-    "$BASE_URL/items.js" > /dev/null
-
-curl --fail --silent --show-error \
-    "$BASE_URL/styles.css" > /dev/null
-
+for path in / /health.json /version.json /app.js /items.js /styles.css; do
+  curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE$path" >/dev/null
+  echo "200 $path"
+done
+VERSION_JSON="$(curl --fail --silent "$BASE/version.json")"
+echo "$VERSION_JSON"
+if [ -n "$BUILD" ]; then
+  grep -Fq "\"build\": \"$BUILD\"" <<<"$VERSION_JSON" || { echo "Wrong build, expected $BUILD"; exit 1; }
+fi
 echo "FOUNDDESK_SMOKE_SUCCESS"
