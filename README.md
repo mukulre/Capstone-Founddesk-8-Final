@@ -21,3 +21,26 @@ Reset if using a previous browser session. Six items, four unclaimed, two return
 
 ## GitHub Actions and deployment
 Only site/ contents are deployable; tests/ and README stay in Git. Stamp staged version.json with version/build/commit ID, ZIP site contents with index.html at root, compute SHA-256 and publish an Actions artifact. Deploy and roll back using exact artifact. Students author Terraform configuration, AzureRM remote backend, GitHub Actions CI/CD, deployment and SRE scripts. V2 review-due filter and aging summary are deliberately absent — see assignment.
+
+## Deployment (Team 8)
+A reviewed merge to `main` runs: validate, package, Terraform plan/apply (remote state, OIDC, lease lock), Blob upload, VM bootstrap, deploy, smoke test. A failed smoke test restores the previous release and fails the job.
+
+Repository or environment variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, ARTIFACT_STORAGE_ACCOUNT, ARTIFACT_CONTAINER, SSH_PUBLIC_KEY, SSH_ALLOWED_CIDR.
+
+## Monitoring
+`ssh -N -L 8080:127.0.0.1:80 -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 labadmin@<VM-IP>`
+Grafana: http://localhost:3000 (change the default password at first login). Alerts: http://localhost:9090/alerts
+
+## Recovery
+Actions > FoundDesk CI/CD > Run workflow (branch main). `deploy-retained` with a retained ZIP name rolls back or redeploys without rebuilding. `stop-nginx` / `start-nginx` run the outage drill.
+
+## Cleanup (only with trainer approval)
+Deallocate the VM when idle, keep evidence, then run a reviewed destroy plan for the Team 8 state only. Never delete the state account, containers or identities.
+
+## Team contributions
+| Role | Name | Contribution |
+|---|---|---|
+| Developer | | |
+| IaC engineer | | |
+| Pipeline engineer | | |
+| SRE | | |
