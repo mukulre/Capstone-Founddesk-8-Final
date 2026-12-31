@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'echo "FAILED exit $?: $BASH_COMMAND" >&2' ERR
 export DEBIAN_FRONTEND=noninteractive HOME=/root
-cloud-init status --wait
+cloud-init status --wait || echo "cloud-init exit code: $?"
 apt-get update
 apt-get install -y nginx unzip curl ca-certificates gpg prometheus prometheus-node-exporter prometheus-blackbox-exporter
 command -v az >/dev/null || curl -sL https://aka.ms/InstallAzureCLIDeb | bash
