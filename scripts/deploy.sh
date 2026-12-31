@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export HOME=/root
-SA=$1; CLIENT_ID=$2; ZIP=$3
+SA=$1; CONTAINER=$2; ZIP=$3; CLIENT_ID=$4
 BUILD=${ZIP#founddesk-*-}; BUILD=${BUILD%.zip}
 BASE=/opt/founddesk
 az login --identity --client-id "$CLIENT_ID" -o none
 cd /tmp
 for f in "$ZIP" "$ZIP.sha256"; do
-  az storage blob download --account-name "$SA" -c artifacts-t08 -n "$f" -f "$f" --auth-mode login -o none
+  az storage blob download --account-name "$SA" -c "$CONTAINER" -n "$f" -f "$f" --auth-mode login -o none
 done
 sha256sum -c "$ZIP.sha256"
 NEW=$BASE/releases/${ZIP%.zip}
@@ -26,10 +26,9 @@ check() {
 }
 switch "$NEW"
 if check "$BUILD"; then
-  echo FOUNDDESK_SMOKE_SUCCESS
-  curl -s http://127.0.0.1/version.json
+  echo "FOUNDDESK_DEPLOY_SUCCESS artifact=$ZIP build=$BUILD"
 else
-  if [ -n "$OLD" ]; then switch "$OLD"; check version && echo ROLLED_BACK; fi
+  if [ -n "$OLD" ]; then switch "$OLD"; check "" && echo ROLLED_BACK; fi
   echo DEPLOY_FAILED
   exit 1
 fi

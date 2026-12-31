@@ -67,6 +67,11 @@ echo 'ARGS="--web.listen-address=127.0.0.1:9100"' > /etc/default/prometheus-node
 echo 'ARGS="--config.file=/etc/prometheus/blackbox.yml --web.listen-address=127.0.0.1:9115"' > /etc/default/prometheus-blackbox-exporter
 grep -q GF_SERVER_HTTP_ADDR /etc/default/grafana-server || echo 'GF_SERVER_HTTP_ADDR=127.0.0.1' >> /etc/default/grafana-server
 
+mkdir -p /etc/grafana/provisioning/datasources /etc/grafana/provisioning/dashboards /var/lib/grafana/dashboards
+printf '%s\n' 'apiVersion: 1' 'datasources:' '  - {name: Prometheus, uid: prom, type: prometheus, access: proxy, url: "http://127.0.0.1:9090", isDefault: true}' > /etc/grafana/provisioning/datasources/founddesk.yml
+printf '%s\n' 'apiVersion: 1' 'providers:' '  - {name: founddesk, type: file, options: {path: /var/lib/grafana/dashboards}}' > /etc/grafana/provisioning/dashboards/founddesk.yml
+cp /tmp/founddesk-bootstrap/founddesk-dashboard.json /var/lib/grafana/dashboards/
+
 nginx -t
 for s in nginx prometheus prometheus-node-exporter prometheus-blackbox-exporter grafana-server; do
   systemctl enable "$s"
