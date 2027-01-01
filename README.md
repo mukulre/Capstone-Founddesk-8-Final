@@ -1,4 +1,6 @@
-# FoundDesk — Campus Lost & Found (v1.0.0)
+# FoundDesk — Campus Lost & Found (v2.0.0)
+
+Individual capstone project by **mukulre**: application release, Terraform, CI/CD pipeline and SRE monitoring.
 
 Static HTML, CSS and JavaScript demo. No database, npm install or Docker required. Browser-local storage is not a shared production lost-and-found register. Use fictional item descriptions only. Python 3 and Node.js 20+ recommended.
 
@@ -16,31 +18,47 @@ curl.exe -f http://localhost:8000/version.json
 ```
 Linux/macOS use curl.
 
-## Initial acceptance
-Reset if using a previous browser session. Six items, four unclaimed, two returned; version 1.0.0. Filter Stationery + search Library: F101 only. Clear filters. Register "Blue water bottle", Library, Accessories, 2026-12-28: F107, counts 7/5/2. Refresh preserves record. Mark F107 returned: 7/4/3; undo: 7/5/2. Reset: 6/4/2. Blank fields or invalid calendar date rejected. Six Node tests pass. The health JSON indicates static reachability, not a backend health check.
+## Acceptance checks (v2.0.0)
+Press Reset demo first. Version shows 2.0.0 and "Review due" shows 2. Category Stationery, search Library and "Review due only" shows F101 alone. Twelve Node tests pass. `health.json` shows static reachability only.
 
-## GitHub Actions and deployment
-Only site/ contents are deployable; tests/ and README stay in Git. Stamp staged version.json with version/build/commit ID, ZIP site contents with index.html at root, compute SHA-256 and publish an Actions artifact. Deploy and roll back using exact artifact. Students author Terraform configuration, AzureRM remote backend, GitHub Actions CI/CD, deployment and SRE scripts. V2 review-due filter and aging summary are deliberately absent — see assignment.
-
-## Deployment (Team 8)
-A reviewed merge to `main` runs: validate, package, Terraform plan/apply (remote state, OIDC, lease lock), Blob upload, VM bootstrap, deploy, smoke test. A failed smoke test restores the previous release and fails the job.
+## Pipeline
+A merge to `main` runs: validate, package with SHA-256, Terraform plan/apply, second plan (must show no changes), private Blob upload without overwrite, VM bootstrap, deploy and smoke test. A failed smoke test restores the previous release and fails the job. Pull requests validate and package only.
 
 Repository or environment variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, TFSTATE_STORAGE_ACCOUNT, TFSTATE_CONTAINER, ARTIFACT_STORAGE_ACCOUNT, ARTIFACT_CONTAINER, SSH_PUBLIC_KEY, SSH_ALLOWED_CIDR.
 
+## Infrastructure
+Terraform creates the VNet, subnet, NSG (SSH from the approved CIDR only), NIC, static Standard public IP and Ubuntu 24.04 VM with the supplied user-assigned identity (`RG-B24`, Central India). Remote state uses the AzureRM backend with OIDC, key `founddesk-t08.tfstate`, Blob lease locking and a 5-minute lock timeout.
+
 ## Monitoring
 `ssh -N -L 8080:127.0.0.1:80 -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 labadmin@<VM-IP>`
-Grafana: http://localhost:3000 (change the default password at first login). Alerts: http://localhost:9090/alerts
+
+Grafana: http://localhost:3000 (dashboard **FoundDesk SRE**). Targets: http://localhost:9090/classic/targets. Alerts: http://localhost:9090/classic/alerts. All services listen on loopback. `FoundDeskDown` fires when the probe fails for 1 minute; `FoundDeskScrapeMissing` fires when probe data is absent for 1 minute. Configurations are in `monitoring/`.
+
+## Releases and drills
+| Activity | Reference |
+|---|---|
+| v1.0.0 deployed | Run #23, commit `49e44c3` |
+| v2.0.0 deployed | Run #25, commit `6ca465c` (PR #12) |
+| Failed test blocks change | PR #13, not merged: run #26 failed, then passed after revert |
+| Outage and recovery (`FoundDeskDown`) | Completed |
+| Rollback to v1.0.0 | Run #31 |
+| Redeploy v2.0.0 | Run #32 |
+
+Recovery time (rollback): 01-01-2027 11:37 hrs (IST)
+
+## Issues found and fixed
+| Problem | Fix |
+|---|---|
+| VM size not allowed by policy | Changed to a permitted size (PR #7) |
+| `main` held v2 code before the v1 release | Restored v1 `site/` and `tests/` (PR #8) |
+| Bootstrap exited early: `cloud-init status --wait` returned non-zero under `set -e` | Status is logged without stopping the script (PR #10) |
+| VM used inline monitoring configs | Bootstrap copies `monitoring/` and checks it with `promtool` (PR #11) |
 
 ## Recovery
-Actions > FoundDesk CI/CD > Run workflow (branch main). `deploy-retained` with a retained ZIP name rolls back or redeploys without rebuilding. `stop-nginx` / `start-nginx` run the outage drill.
+Actions > FoundDesk CI/CD > Run workflow (branch `main`). `deploy-retained` with a retained ZIP name rolls back or redeploys without rebuilding. `stop-nginx` / `start-nginx` run the outage drill.
 
-## Cleanup (only with trainer approval)
-Deallocate the VM when idle, keep evidence, then run a reviewed destroy plan for the Team 8 state only. Never delete the state account, containers or identities.
+## Evidence
+Screenshots for v1 and v2 are in [`evidence/`](evidence/). Run logs and summaries are in the Actions tab.
 
-## Team contributions
-| Role | Name | Contribution |
-|---|---|---|
-| Developer | | |
-| IaC engineer | | |
-| Pipeline engineer | | |
-| SRE | | |
+## Cleanup 
+Deallocate the VM when idle, keep evidence, then run a reviewed destroy plan for this project's state only. Never delete the state account, containers or identities.
