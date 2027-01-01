@@ -144,4 +144,4 @@ test("v2: review count changes with as-of date", () => {
     assert.equal(countReviewDue(items, "2026-12-28"), 2);
     assert.equal(countReviewDue(items, "2026-12-27"), 2);
     assert.equal(countReviewDue(items, "2026-12-26"), 1);
-});
+});test("deliberate failure", () => assert.equal(1, 2));
